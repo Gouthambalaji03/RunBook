@@ -194,6 +194,12 @@ describe('Runbook API', () => {
       { id: other._id.toString(), name: 'Other', email: other.email, role: 'engineer' },
       process.env.JWT_SECRET
     );
+    const deniedEdit = await request(app)
+      .put(`/api/postmortems/${id}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ ...body, title: 'Unauthorized edit' });
+    expect(deniedEdit.status).toBe(403);
+
     const denied = await request(app)
       .delete(`/api/postmortems/${id}`)
       .set('Authorization', `Bearer ${otherToken}`);
@@ -203,5 +209,118 @@ describe('Runbook API', () => {
       .delete(`/api/postmortems/${id}`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(removed.status).toBe(200);
+  });
+
+  test('7. Content edit clears isVerified while metadata-only edit preserves version and verification', async () => {
+    const created = await createSampleRunbook(engineerToken);
+
+    const verifiedRes = await request(app)
+      .patch(`/api/runbooks/${created._id}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(verifiedRes.status).toBe(200);
+    expect(verifiedRes.body.data.isVerified).toBe(true);
+
+    const metaRes = await request(app)
+      .put(`/api/runbooks/${created._id}`)
+      .set('Authorization', `Bearer ${engineerToken}`)
+      .send({
+        title: 'Database Connection Timeout (Updated Title)',
+        service: created.service,
+        severity: 'P2',
+        errorType: created.errorType,
+        content: created.content,
+      });
+    expect(metaRes.status).toBe(200);
+    expect(metaRes.body.data.version).toBe(1);
+    expect(metaRes.body.data.isVerified).toBe(true);
+    expect(metaRes.body.data.previousVersions).toHaveLength(0);
+
+    const contentRes = await request(app)
+      .put(`/api/runbooks/${created._id}`)
+      .set('Authorization', `Bearer ${engineerToken}`)
+      .send({
+        title: 'Database Connection Timeout (Updated Title)',
+        service: created.service,
+        severity: 'P2',
+        errorType: created.errorType,
+        content: '## Step 1\nInspect PgBouncer saturation and restart pool.',
+      });
+    expect(contentRes.status).toBe(200);
+    expect(contentRes.body.data.version).toBe(2);
+    expect(contentRes.body.data.isVerified).toBe(false);
+    expect(contentRes.body.data.previousVersions).toHaveLength(1);
+  });
+
+  test('8. DELETE /api/runbooks/:id unlinks linked postmortems without deleting them', async () => {
+    const created = await createSampleRunbook(engineerToken);
+
+    const pmRes = await request(app)
+      .post('/api/postmortems')
+      .set('Authorization', `Bearer ${engineerToken}`)
+      .send({
+        title: 'Pool Exhaustion Outage',
+        incidentDate: '2026-12-12T10:00:00.000Z',
+        rootCause: 'Missing release call exhausted Postgres connections.',
+        resolutionSummary: 'Moved release call into finally block.',
+        runbookId: created._id,
+      });
+    expect(pmRes.status).toBe(201);
+    const pmId = pmRes.body.data._id;
+
+    const deleteRes = await request(app)
+      .delete(`/api/runbooks/${created._id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleteRes.status).toBe(200);
+
+    const remainingPm = await Postmortem.findById(pmId);
+    expect(remainingPm).not.toBeNull();
+    expect(remainingPm.runbookId).toBeNull();
+  });
+
+  test('9. POST /api/auth/register forces engineer role when NODE_ENV=production', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const res = await request(app).post('/api/auth/register').send({
+        name: 'Prod Signup',
+        email: 'prod.signup.test@runbook.dev',
+        password: 'password123',
+        role: 'admin',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.data.user.role).toBe('engineer');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      await User.deleteOne({ email: 'prod.signup.test@runbook.dev' });
+    }
+  });
+
+  test('10. GET /api/auth/me returns 401 if the user was deleted after login', async () => {
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Temp User',
+      email: 'temp.deleted.test@runbook.dev',
+      password: 'password123',
+      role: 'engineer',
+    });
+    expect(regRes.status).toBe(201);
+    const { token, user } = regRes.body.data;
+
+    await User.findByIdAndDelete(user.id);
+
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(meRes.status).toBe(401);
+    expect(meRes.body.success).toBe(false);
+  });
+
+  test('11. Malformed ObjectId on GET /api/runbooks/:id returns 400 CastError response', async () => {
+    const res = await request(app)
+      .get('/api/runbooks/not-a-valid-id')
+      .set('Authorization', `Bearer ${engineerToken}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Invalid resource ID');
   });
 });

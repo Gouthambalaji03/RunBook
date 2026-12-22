@@ -41,6 +41,8 @@ export default function PostmortemsPage() {
   const [error, setError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const { user, isAdmin } = useAuth();
 
   const loadPostmortems = useCallback(async () => {
@@ -80,12 +82,16 @@ export default function PostmortemsPage() {
   };
 
   const handleDelete = async (pm) => {
-    if (!window.confirm(`Delete postmortem "${pm.title}"? This cannot be undone.`)) return;
+    setDeletingId(pm._id);
+    setError('');
     try {
       await deletePostmortem(pm._id);
       setPostmortems((prev) => prev.filter((p) => p._id !== pm._id));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to delete postmortem.');
+    } finally {
+      setDeletingId(null);
+      setConfirmingDeleteId(null);
     }
   };
 
@@ -181,14 +187,38 @@ export default function PostmortemsPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(pm)}
-                        aria-label="Delete postmortem"
-                        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {confirmingDeleteId !== pm._id ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingDeleteId(pm._id)}
+                          aria-label="Delete postmortem"
+                          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1">
+                          <span className="text-xs font-medium text-red-700">
+                            Confirm?
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deletingId === pm._id}
+                            onClick={() => handleDelete(pm)}
+                            className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer"
+                          >
+                            {deletingId === pm._id ? 'Deleting...' : 'Yes'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === pm._id}
+                            onClick={() => setConfirmingDeleteId(null)}
+                            className="rounded-md px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-white cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      )}
                     </>
                   )}
                   {linked && (

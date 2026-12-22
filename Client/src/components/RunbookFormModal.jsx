@@ -113,7 +113,9 @@ export default function RunbookFormModal({
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               {isEditing
-                ? `Currently on v${initialData.version}. Saving content changes creates a snapshot.`
+                ? initialData.isVerified
+                  ? `Currently on v${initialData.version} (Verified). Saving content changes creates a snapshot and clears verification.`
+                  : `Currently on v${initialData.version}. Saving content changes creates a snapshot.`
                 : 'Document step-by-step incident diagnosis and mitigation in Markdown.'}
             </p>
           </div>
@@ -294,10 +296,15 @@ export default function RunbookFormModal({
             )}
 
             {contentChanged && (
-              <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-indigo-700">
-                <Info className="h-3.5 w-3.5" />
-                Saving will archive v{initialData.version} in version history
-                and bump this runbook to v{initialData.version + 1}.
+              <p className={`mt-2 inline-flex items-start gap-1.5 text-xs ${initialData.isVerified ? 'text-amber-700' : 'text-indigo-700'}`}>
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Saving will archive v{initialData.version} in version history
+                  and bump this runbook to v{initialData.version + 1}
+                  {initialData.isVerified
+                    ? '. Because the Markdown content changed, its Verified badge will be cleared until an admin re-verifies it.'
+                    : '.'}
+                </span>
               </p>
             )}
           </div>
