@@ -60,7 +60,7 @@ RunBook/
 │   │   ├── seed/seed.js       # Sample admin, engineer, 4 runbooks, 2 postmortems
 │   │   ├── app.js             # Express app exported separately for Supertest
 │   │   └── server.js          # Env checks, DB connect, HTTP listener
-│   ├── tests/api.test.js      # 11 Jest + Supertest integration tests
+│   ├── tests/api.test.js      # 14 Jest + Supertest integration tests
 │   ├── .env.example
 │   ├── .gitignore
 │   └── package.json
@@ -79,7 +79,8 @@ RunBook/
 │   ├── .gitignore
 │   └── package.json
 ├── docs/
-│   └── requirements.md        # Functional & non-functional spec
+│   ├── requirements.md        # Functional & non-functional spec
+│   └── screenshots/           # App screenshots for README
 ├── .gitignore
 └── README.md
 ```
@@ -166,7 +167,7 @@ cd Server
 npm test
 ```
 
-Test coverage (`Server/tests/api.test.js` — 11 integration tests):
+Test coverage (`Server/tests/api.test.js` — 14 integration tests):
 1. Unauthenticated `GET /api/runbooks` returns `401`.
 2. Invalid `POST /api/runbooks` payload returns `400` with Zod field errors.
 3. `PUT /api/runbooks/:id` with updated content increments `version` (`1` → `2`) and snapshots the old content in `previousVersions`.
@@ -178,6 +179,9 @@ Test coverage (`Server/tests/api.test.js` — 11 integration tests):
 9. `POST /api/auth/register` ignores `role: 'admin'` and forces `'engineer'` when `NODE_ENV=production`.
 10. `GET /api/auth/me` returns `401` if the user document was deleted after login.
 11. Malformed ObjectId on `GET /api/runbooks/:id` returns `400` (`Invalid resource ID`).
+12. Valid non-existent ObjectId on `GET /api/runbooks/:id` returns `404` (`Runbook not found`).
+13. Malformed JSON request body (`Content-Type: application/json`) triggers `entity.parse.failed` and returns `400` (`Invalid JSON payload`).
+14. Empty `{}` `POST /api/runbooks` payload returns `400` with Zod errors for all 5 required fields.
 
 To verify the frontend production bundle:
 ```bash
@@ -225,13 +229,17 @@ All responses follow a standard envelope:
 
 ## AI Development Experience (Code0)
 
-<!-- TODO: Replace with 3-5 genuine development tasks completed using the Code0 VS Code extension (frigga.code0). Include what you asked, how Code0 helped, what you independently verified, and the final outcome. -->
+I used the **Code0 / CodeZero VS Code extension (`frigga.code0`)** on OpenRouter's free tier (`Auto (free)`) alongside its built-in specialist agents (**Plan Mode**, **Security Reviewer**, **Bug Hunter**, and **Test Writer**) to plan changes, audit code, and spot missing tests—then independently verified every claim against the source files before accepting it.
 
-| # | Task | How Code0 (`frigga.code0`) Helped | What I Independently Verified | Outcome |
-|---|------|----------------------------------|-------------------------------|---------|
-| 1 | *(e.g. Planning Step 1 fixes)* | Created an isolated branch and structured task plan in the CodeZero Tasks panel | Reviewed plan scope against `docs/requirements.md` | *(fill in)* |
-| 2 | *(Task 2)* | *(fill in)* | *(fill in)* | *(fill in)* |
-| 3 | *(Task 3)* | *(fill in)* | *(fill in)* | *(fill in)* |
+| # | Activity & Code0 Agent | How Code0 (`frigga.code0`) Helped | What I Independently Verified | Final Outcome |
+|---|------------------------|----------------------------------|-------------------------------|---------------|
+| 1 | **Task Planning & Branch Isolation** (`Code-Zero` Plan Mode) | Created an isolated plan branch (`code0/...`) and structured the cleanup/test/README plan (`6b2a58639fdaa47ee654607b`) without modifying `main` directly. | Reviewed scope against `docs/requirements.md` and noticed OpenRouter's free tier hit `48/50` daily requests during planning, so I ran focused read-only reviews instead of letting an oversized task fail mid-run. | Kept `main` clean, implemented the planned edits locally, verified `11/11` tests + Vite build, and committed cleanly to `main` (`0bbd709`). |
+| 2 | **Auth & RBAC Security Audit** (`Security Reviewer`) | Summarized `401` (`auth.middleware.js` / `auth.controller.js`) vs `403` (`role.middleware.js`) and flagged real trade-offs: no token revocation, long-lived `7d` JWTs, no auth rate limiting, and dev-only role signup. | Checked `Server/src/server.js` (lines 8–12) and caught a **false positive**: Code0 claimed `JWT_SECRET` was only checked at sign time, when `server.js` actually validates it and exits on boot (`signToken()` only re-checks as a safeguard when `app.js` is imported directly). | Confirmed auth/RBAC behavior is sound for scope and documented the real trade-offs (`7d` JWT, no revocation, no rate limiting) under **Known Limitations**. |
+| 3 | **Runbook Versioning & Indexing Review** (`Bug Hunter`) | Accurately traced `previousVersions` snapshots, `isVerified` reset on content edit, and `{ service: 1, severity: 1 }`; caught two valid scale issues: unbounded `previousVersions` growth and unindexed `{ isVerified: -1, updatedAt: -1 }` sort / `$or` regex scans. | Checked `Server/src/controllers/runbook.controller.js` (lines 6–8) and corrected a minor wording inaccuracy: `escapeRegex` **escapes** regex metacharacters (`\\$&`) rather than stripping them. | Verified snapshot/reset logic and added the unindexed sort/regex search note to **Known Limitations**. |
+| 4 | **Frontend Modal & Delete Error Review** (`Bug Hunter`) | Flagged a real UX improvement: the error banner in `PostmortemsPage.jsx` has no dismiss button and stays visible until the next successful fetch. Also noted tight coupling to the backend's `{ field, message }` error shape. | Checked both files and rejected two **false/overstated** findings: (a) `PostmortemsPage.handleDelete` resets `deletingId` and `confirmingDeleteId` inside `finally`, so failed deletes do **not** get stuck on `"Deleting..."`; (b) `RunbookFormModal.jsx` already includes `[isOpen, initialData]` in its reset `useEffect`. | Added a manual dismiss `×` button to the `PostmortemsPage` error banner and skipped unnecessary changes for the false positives. |
+| 5 | **Backend Test Coverage Audit** (`Test Writer`) | Read `api.test.js` and `error.middleware.js` and identified real untested paths: `GET /api/runbooks/:id` returning `404` for a valid non-existent ObjectId, empty `{}` body validation, and malformed JSON (`entity.parse.failed` -> `400`). | Reviewed Code0's suggested test snippets and caught **two bugs** before copying them: (a) `error.middleware.js` (line 17) checks `err.type === 'entity.parse.failed'`, not `err.name`; (b) the malformed-JSON Supertest snippet omitted `.set('Content-Type', 'application/json')`, so `express.json()` wouldn't trigger. Also rejected creating separate duplicate test files instead of extending `api.test.js`. | Added corrected Tests 12–14 directly into `Server/tests/api.test.js` and verified `14/14` tests pass. |
+
+**Key Takeaway:** Code0's specialist agents were genuinely useful for structured reviews and surfacing real scale/coverage gaps (like unindexed sorting and the missing `404` / malformed-JSON tests), while line-by-line verification caught concrete inaccuracies (`server.js` startup check, `finally` reset, `err.type` vs `err.name`, and missing `Content-Type` header).
 
 ---
 
@@ -239,7 +247,8 @@ All responses follow a standard envelope:
 
 - **No pagination:** `GET /api/runbooks` and `GET /api/postmortems` return all matching documents (suitable for small teams; would add cursor/page pagination at larger scale).
 - **No auth rate limiting:** `/api/auth/login` and `/api/auth/register` do not yet enforce request throttling (would add `express-rate-limit` for production exposure).
-- **Stateless JWT on most routes:** Only `/api/auth/me` re-checks MongoDB for deleted users; other protected routes trust the signed JWT payload until expiry (`7d`).
-- **Query param validation:** `GET /api/runbooks` does not reject unknown `severity` values or cap `q` string length (it safely escapes regex metacharacters, so ReDoS/injection is prevented).
+- **Long-lived JWTs & no token revocation:** Tokens default to `7d` with no refresh/blocklist flow. Only `/api/auth/me` re-checks MongoDB for deleted users; other protected routes trust the signed JWT payload until expiry.
+- **Unindexed sort & regex search:** `{ service: 1, severity: 1 }` accelerates dual-filter queries, while `{ isVerified: -1, updatedAt: -1 }` sorting and `$or` regex searches are unindexed (acceptable for small datasets; would add compound/text indexes at scale).
+- **Query param validation:** `GET /api/runbooks` does not reject unknown `severity` values or cap `q` string length (it safely escapes regex metacharacters, preventing regex injection/ReDoS).
 - **Embedded version history:** `previousVersions` is stored inside the `Runbook` document without a revision cap (would move to a separate collection for very high edit volumes).
 - **No frontend automated tests:** Automated coverage currently focuses on backend API integration tests (`Server/tests/api.test.js`) plus manual UI checks and Vite production build verification.

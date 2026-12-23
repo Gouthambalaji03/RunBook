@@ -323,4 +323,42 @@ describe('Runbook API', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.message).toBe('Invalid resource ID');
   });
+
+  test('12. Valid non-existent ObjectId on GET /api/runbooks/:id returns 404', async () => {
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const res = await request(app)
+      .get(`/api/runbooks/${missingId}`)
+      .set('Authorization', `Bearer ${engineerToken}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Runbook not found');
+  });
+
+  test('13. Malformed JSON request body triggers entity.parse.failed 400 response', async () => {
+    const res = await request(app)
+      .post('/api/runbooks')
+      .set('Authorization', `Bearer ${engineerToken}`)
+      .set('Content-Type', 'application/json')
+      .send('{invalid json');
+
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Invalid JSON payload');
+    expect(res.body.errors).toEqual([]);
+  });
+
+  test('14. Empty POST /api/runbooks payload returns 400 with all 5 required Zod field errors', async () => {
+    const res = await request(app)
+      .post('/api/runbooks')
+      .set('Authorization', `Bearer ${engineerToken}`)
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    const fields = res.body.errors.map((e) => e.field);
+    expect(fields).toEqual(
+      expect.arrayContaining(['title', 'service', 'severity', 'errorType', 'content'])
+    );
+  });
 });
