@@ -8,8 +8,8 @@ A clean, production-structured MERN stack application for engineering teams to m
 
 ## Features & Functionality
 
-- **Authentication & Role-Based Access Control (RBAC):** JWT-based login/registration with `bcryptjs` password hashing, session hydration via `/api/auth/me` (returning `401` if a user is deleted), and automatic logout on `401`. Role selection at sign-up is restricted to development (`NODE_ENV !== 'production'`); production sign-ups are always `engineer`.
-- **Quick Triage Dashboard:** Filter runbooks by `service` (populated dynamically from existing records), `severity` (`P1`–`P4` pills), and debounced case-insensitive search (`title`, `errorType`, `service`) with regex escaping. Verified runbooks are sorted first.
+- **Authentication & Role-Based Access Control (RBAC):** Separate `/login` and `/register` routes with JWT authentication, `bcryptjs` password hashing, session hydration via `/api/auth/me` (returning `401` if a user is deleted), and automatic logout on `401`. Role selection at sign-up is restricted to development (`NODE_ENV !== 'production'`); production sign-ups are always `engineer`.
+- **Quick Triage Dashboard:** Filter runbooks by `service` (populated dynamically from existing records), `severity` (`P1`–`P4` pills), and debounced case-insensitive search (`title`, `errorType`, `service`) with regex escaping. Active filters sync to URL query params (`?service=&severity=&q=`) so links are shareable and survive refresh, and verified runbooks always sort first.
 - **Markdown Runbooks with Live Preview:** Create and edit runbooks in Markdown with a Write/Preview toggle powered by `react-markdown`, styled code blocks, headings, lists, and blockquotes.
 - **Automatic Version History & Verification Reset:** Editing a runbook's Markdown content automatically snapshots the previous version (`version`, `content`, `updatedBy`, `updatedAt`) into `previousVersions`, bumps `version`, and clears `isVerified` until an admin re-verifies it. Metadata-only edits preserve both version and verification status.
 - **Admin Controls:** Only `admin` users can verify/unverify or delete runbooks. Deleting a runbook cleanly unlinks associated postmortems (`runbookId: null`) so incident history is never lost.
@@ -218,12 +218,29 @@ All responses follow a standard envelope:
 
 ## Screenshots / Demo
 
-<!-- TODO: Capture screenshots into docs/screenshots/ and replace the placeholders below -->
-- Login & Register: `docs/screenshots/login.png`
-- Quick Triage Dashboard: `docs/screenshots/dashboard.png`
-- Runbook Detail & Version History Drawer: `docs/screenshots/detail-history.png`
-- Postmortems Timeline & Linked Runbooks: `docs/screenshots/postmortems.png`
-- Demo video / live URL: *(add link if recorded/deployed)*
+### Authentication (`/login` & `/register`)
+| Login | Register |
+|---|---|
+| ![Login page](docs/screenshots/01-login.png) | ![Register page](docs/screenshots/02-register.png) |
+
+### Quick Triage Dashboard (`/`)
+| Admin View (`Maya Lin`) | Engineer View (`Alex Rivera`) |
+|---|---|
+| ![Dashboard admin view](docs/screenshots/03-dashboard-admin.png) | ![Dashboard engineer view](docs/screenshots/07-dashboard-engineer.png) |
+
+### Runbook Detail — Side-by-Side RBAC (`/runbooks/:id`)
+| Admin (`Unverify` & `Delete` enabled) | Engineer (`Edit` & `History` only) |
+|---|---|
+| ![Runbook detail admin view](docs/screenshots/04-runbook-detail-admin.png) | ![Runbook detail engineer view](docs/screenshots/09-runbook-detail-engineer.png) |
+
+### Modals & Postmortems (`/postmortems`)
+| New Runbook Modal (Markdown Write/Preview) | Log Postmortem Modal (Linked Runbook) |
+|---|---|
+| ![New Runbook modal](docs/screenshots/08-new-runbook-modal.png) | ![Log Postmortem modal](docs/screenshots/06-log-postmortem-modal.png) |
+
+![Postmortems timeline](docs/screenshots/05-postmortems-admin.png)
+
+- **Demo video:** *(add Loom / Drive link if recorded)*
 
 ---
 

@@ -23,7 +23,7 @@ api.interceptors.response.use(
   (error) => {
     if (
       error.response?.status === 401 &&
-      window.location.pathname !== '/login'
+      !['/login', '/register'].includes(window.location.pathname)
     ) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');

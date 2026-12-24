@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, Loader2, ShieldCheck, Wrench } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const { user, loading: authLoading, login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [mode, setMode] = useState('login');
+  const mode = location.pathname === '/register' ? 'register' : 'login';
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -23,9 +24,11 @@ export default function LoginPage() {
   }
 
   const switchMode = (nextMode) => {
-    setMode(nextMode);
     setErrorMessage('');
     setFieldErrors({});
+    navigate(nextMode === 'register' ? '/register' : '/login', {
+      replace: true,
+    });
   };
 
   const handleChange = (e) => {

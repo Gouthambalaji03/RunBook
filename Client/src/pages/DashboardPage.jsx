@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BookOpen, Loader2, Plus } from 'lucide-react';
 import { createRunbook, fetchRunbooks } from '../api/runbook.api';
 import TriageFilterBar from '../components/TriageFilterBar';
@@ -6,23 +7,50 @@ import RunbookCard from '../components/RunbookCard';
 import RunbookFormModal from '../components/RunbookFormModal';
 
 export default function DashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedService = searchParams.get('service') || '';
+  const selectedSeverity = searchParams.get('severity') || '';
+  const debouncedQuery = (searchParams.get('q') || '').trim();
+
   const [runbooks, setRunbooks] = useState([]);
   const [services, setServices] = useState([]);
-  const [selectedService, setSelectedService] = useState('');
-  const [selectedSeverity, setSelectedSeverity] = useState('');
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const updateFilterParams = useCallback(
+    (updates) => {
+      const next = new URLSearchParams(searchParams);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      });
+      if (next.toString() !== searchParams.toString()) {
+        setSearchParams(next, { replace: true });
+      }
+    },
+    [searchParams, setSearchParams]
+  );
+
   useEffect(() => {
+    setSearchInput(debouncedQuery);
+  }, [debouncedQuery]);
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQuery) return undefined;
+
     const timer = setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
+      updateFilterParams({ q: trimmed });
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, debouncedQuery, updateFilterParams]);
+
+  const setSelectedService = (value) => updateFilterParams({ service: value });
+  const setSelectedSeverity = (value) =>
+    updateFilterParams({ severity: value });
 
   const loadRunbooks = useCallback(async () => {
     setLoading(true);
@@ -49,10 +77,8 @@ export default function DashboardPage() {
   }, [loadRunbooks]);
 
   const handleClearFilters = () => {
-    setSelectedService('');
-    setSelectedSeverity('');
     setSearchInput('');
-    setDebouncedQuery('');
+    setSearchParams({}, { replace: true });
   };
 
   const handleCreateRunbook = async (payload) => {
